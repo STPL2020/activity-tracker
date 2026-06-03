@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "activity-tracker"
+version = "0.1.0"
+description = "macOS multi-project activity tracking and timesheet generation"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pyobjc-framework-Cocoa>=10.0",
+    "pyobjc-framework-Quartz>=10.0",
+    "pyobjc-framework-ApplicationServices>=10.0",
+    "mss>=9.0",
+    "Pillow>=10.0",
+    "PyYAML>=6.0",
+    "rumps>=0.4.0",
+]
+
+[project.scripts]
+activity-tracker = "activity_tracker.__main__:main"
+
+[project.optional-dependencies]
+build = ["pyinstaller>=6.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

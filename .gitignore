@@ -1,3 +1,13 @@
 .venv/
 .env
 .DS_Store
+*.egg-info/
+dist/
+build/
+__pycache__/
+*.pyc
+.pytest_cache/
+build/
+dist/
+ActivityTracker.icns
+*.spec.bak

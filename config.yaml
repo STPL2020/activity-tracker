@@ -1,0 +1,17 @@
+# Activity Tracker configuration
+
+data_dir: ~/Library/Application Support/ActivityTracker
+
+tracking:
+  poll_interval_seconds: 2
+  idle_threshold_seconds: 300
+  # Cursor/VS Code multi-window titles need Accessibility for "Activity Tracker"
+
+screenshots:
+  enabled: true
+  interval_seconds: 300
+  jpeg_quality: 75
+  excluded_apps: []
+
+reports:
+  output_dir: ~/Library/Application Support/ActivityTracker/reports
