@@ -15,3 +15,13 @@ screenshots:
 
 reports:
   output_dir: ~/Library/Application Support/ActivityTracker/reports
+
+# Focus firewall — blocks apps/domains while tracking is active
+firewall:
+  enabled: false
+  blocked_apps: []          # e.g. ["Spotify", "Discord"]
+  blocked_bundle_ids: []    # e.g. ["com.spotify.client"]
+  blocked_domains: []       # e.g. ["youtube.com", "twitter.com", "reddit.com"]
+  app_action: hide          # hide | quit
+  block_domains_in_hosts: false  # prompts for admin; blocks DNS system-wide
+  fallback_app: Finder      # app to switch to when something is blocked

@@ -19,6 +19,7 @@ class ActivitySession:
     is_idle: bool
     window_id: int | None = None
     project_name: str = ""
+    bundle_id: str = ""
 
     @property
     def work_label(self) -> str:
@@ -95,6 +96,10 @@ class Storage:
             conn.execute(
                 "ALTER TABLE activity_sessions ADD COLUMN project_name TEXT NOT NULL DEFAULT ''"
             )
+        if "bundle_id" not in columns:
+            conn.execute(
+                "ALTER TABLE activity_sessions ADD COLUMN bundle_id TEXT NOT NULL DEFAULT ''"
+            )
 
     def start_session(
         self,
@@ -104,14 +109,15 @@ class Storage:
         is_idle: bool = False,
         window_id: int | None = None,
         project_name: str = "",
+        bundle_id: str = "",
     ) -> int:
         with self._connect() as conn:
             cur = conn.execute(
                 """
                 INSERT INTO activity_sessions (
-                    app_name, window_title, started_at, is_idle, window_id, project_name
+                    app_name, window_title, started_at, is_idle, window_id, project_name, bundle_id
                 )
-                VALUES (?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     app_name,
@@ -120,6 +126,7 @@ class Storage:
                     int(is_idle),
                     window_id,
                     project_name,
+                    bundle_id,
                 ),
             )
             return int(cur.lastrowid)
@@ -186,8 +193,16 @@ class Storage:
             return int(cur.lastrowid)
 
     def sessions_for_date(self, day: datetime) -> list[ActivitySession]:
-        day_start = day.replace(hour=0, minute=0, second=0, microsecond=0)
-        day_end = day.replace(hour=23, minute=59, second=59, microsecond=999999)
+        start, end = _day_bounds(day)
+        return self.sessions_for_range(start, end)
+
+    def screenshots_for_date(self, day: datetime) -> list[ScreenshotRecord]:
+        start, end = _day_bounds(day)
+        return self.screenshots_for_range(start, end)
+
+    def sessions_for_range(
+        self, start: datetime, end: datetime
+    ) -> list[ActivitySession]:
         with self._connect() as conn:
             rows = conn.execute(
                 """
@@ -195,13 +210,13 @@ class Storage:
                 WHERE started_at >= ? AND started_at <= ?
                 ORDER BY started_at
                 """,
-                (day_start.isoformat(), day_end.isoformat()),
+                (start.isoformat(), end.isoformat()),
             ).fetchall()
         return [_row_to_session(r) for r in rows]
 
-    def screenshots_for_date(self, day: datetime) -> list[ScreenshotRecord]:
-        day_start = day.replace(hour=0, minute=0, second=0, microsecond=0)
-        day_end = day.replace(hour=23, minute=59, second=59, microsecond=999999)
+    def screenshots_for_range(
+        self, start: datetime, end: datetime
+    ) -> list[ScreenshotRecord]:
         with self._connect() as conn:
             rows = conn.execute(
                 """
@@ -209,9 +224,15 @@ class Storage:
                 WHERE captured_at >= ? AND captured_at <= ?
                 ORDER BY captured_at
                 """,
-                (day_start.isoformat(), day_end.isoformat()),
+                (start.isoformat(), end.isoformat()),
             ).fetchall()
         return [_row_to_screenshot(r) for r in rows]
+
+
+def _day_bounds(day: datetime) -> tuple[datetime, datetime]:
+    start = day.replace(hour=0, minute=0, second=0, microsecond=0)
+    end = day.replace(hour=23, minute=59, second=59, microsecond=999999)
+    return start, end
 
 
 def _row_to_session(row: sqlite3.Row) -> ActivitySession:
@@ -226,6 +247,7 @@ def _row_to_session(row: sqlite3.Row) -> ActivitySession:
         is_idle=bool(row["is_idle"]),
         window_id=row["window_id"] if "window_id" in keys else None,
         project_name=(row["project_name"] or "") if "project_name" in keys else "",
+        bundle_id=(row["bundle_id"] or "") if "bundle_id" in keys else "",
     )
 
 

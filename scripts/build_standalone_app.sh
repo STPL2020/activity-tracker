@@ -40,6 +40,19 @@ fi
 echo "Signing app (ad-hoc, helps macOS permissions)..."
 codesign --force --deep --sign - "$BUILT_APP" 2>/dev/null || true
 
+echo "Smoke test: launch binary..."
+"$BUILT_APP/Contents/MacOS/Activity Tracker" &
+SMOKE_PID=$!
+sleep 3
+if kill -0 "$SMOKE_PID" 2>/dev/null; then
+  echo "Smoke test passed (process running)."
+  kill "$SMOKE_PID" 2>/dev/null || true
+  wait "$SMOKE_PID" 2>/dev/null || true
+else
+  echo "Smoke test FAILED — app exited immediately. Check build logs."
+  exit 1
+fi
+
 DEST="$APP_DEST/$APP_NAME.app"
 rm -rf "$DEST"
 ditto "$BUILT_APP" "$DEST"

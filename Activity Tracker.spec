@@ -4,7 +4,7 @@
 import os
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_all
+from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 block_cipher = None
 project_root = Path(os.path.dirname(os.path.abspath(SPEC)))
@@ -25,14 +25,7 @@ hiddenimports = [
     "PIL",
     "mss",
     "rumps",
-    "activity_tracker",
-    "activity_tracker.ui.menu_bar",
-    "activity_tracker.ui.dashboard_server",
-    "activity_tracker.daemon.tracker_daemon",
-    "activity_tracker.trackers.window_monitor",
-    "activity_tracker.trackers.idle_detector",
-    "activity_tracker.trackers.screenshot_engine",
-]
+] + collect_submodules("activity_tracker")
 
 for pkg in ("rumps", "mss"):
     tmp = collect_all(pkg)

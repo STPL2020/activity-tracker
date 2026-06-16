@@ -7,7 +7,9 @@ from datetime import datetime
 
 from activity_tracker.config import AppConfig
 from activity_tracker.db.storage import Storage
+from activity_tracker.firewall.focus_firewall import FocusFirewall
 from activity_tracker.trackers.idle_detector import IdleDetector
+from activity_tracker.trackers.screen_lock_detector import ScreenLockDetector
 from activity_tracker.trackers.screenshot_engine import ScreenshotEngine
 from activity_tracker.trackers.window_monitor import ForegroundContext, WindowMonitor
 
@@ -22,12 +24,14 @@ class TrackerDaemon:
         self.storage = Storage(config.db_path)
         self.window_monitor = WindowMonitor()
         self.idle_detector = IdleDetector(config.tracking.idle_threshold_seconds)
+        self.screen_lock_detector = ScreenLockDetector()
         self.screenshot_engine = ScreenshotEngine(
             storage=self.storage,
             output_dir=config.screenshots_dir,
             jpeg_quality=config.screenshots.jpeg_quality,
             excluded_apps=config.screenshots.excluded_apps,
         )
+        self.firewall = FocusFirewall(config.firewall)
         self._running = False
         self._current_session_id: int | None = None
         self._last_context: ForegroundContext | None = None
@@ -44,6 +48,7 @@ class TrackerDaemon:
             signal.signal(signal.SIGTERM, self._handle_stop)
 
         logger.info("Activity tracker started (db: %s)", self.config.db_path)
+        self.firewall.activate()
         self._tick(initial=True)
 
         while self._running:
@@ -62,6 +67,7 @@ class TrackerDaemon:
         self.stop()
 
     def _shutdown(self) -> None:
+        self.firewall.deactivate()
         now = datetime.now()
         if self._current_session_id is not None:
             self.storage.end_session(self._current_session_id, now)
@@ -81,6 +87,9 @@ class TrackerDaemon:
                 bundle_id="",
             )
 
+        if self.firewall.enforce(context):
+            return
+
         self._maybe_capture_screenshot(context, now)
 
         if self._session_changed(context, is_idle):
@@ -94,6 +103,7 @@ class TrackerDaemon:
                 is_idle=is_idle,
                 window_id=context.window_id,
                 project_name=context.project_name,
+                bundle_id=context.bundle_id,
             )
             self._last_context = context
             if not initial:
@@ -119,6 +129,10 @@ class TrackerDaemon:
         if not self.config.screenshots.enabled:
             return
 
+        if self.screen_lock_detector.is_locked():
+            logger.debug("Skipping screenshot: screen is locked")
+            return
+
         elapsed = time.time() - self._last_screenshot_at
         if elapsed < self.config.screenshots.interval_seconds and self._last_screenshot_at > 0:
             return
@@ -126,8 +140,9 @@ class TrackerDaemon:
         results = self.screenshot_engine.capture_all(app_name=context.app_name)
         if results:
             self._last_screenshot_at = time.time()
+            result = results[0]
             logger.info(
-                "Captured %d screenshot(s) at %s",
-                len(results),
+                "Captured screenshot (%d display(s)) at %s",
+                result.display_count,
                 now.strftime("%H:%M:%S"),
             )

@@ -96,6 +96,12 @@ Edit `config.yaml` in the project root:
 | `tracking.idle_threshold_seconds` | 300 | Seconds without input before idle |
 | `screenshots.interval_seconds` | 300 | Screenshot cadence |
 | `screenshots.excluded_apps` | `[]` | Skip screenshots when these apps are focused |
+| `firewall.enabled` | `false` | Block listed apps/domains while tracking |
+| `firewall.blocked_apps` | `[]` | App names to hide or quit during tracking |
+| `firewall.blocked_domains` | `[]` | Domains to block in browsers during tracking |
+| `firewall.app_action` | `hide` | `hide` or `quit` blocked apps |
+| `firewall.block_domains_in_hosts` | `false` | System-wide DNS block via `/etc/hosts` (admin prompt) |
+| `firewall.fallback_app` | `Finder` | App to focus after a block |
 
 Data is stored under `~/Library/Application Support/ActivityTracker/`.
 

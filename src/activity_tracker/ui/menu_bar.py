@@ -49,6 +49,8 @@ class ActivityTrackerApp(rumps.App):
             config,
             port=8765,
             is_tracking=lambda: self.daemon is not None and self.daemon.is_running,
+            get_firewall=self._firewall_status,
+            on_firewall_saved=self._on_firewall_saved,
         )
 
         self._tracking_item = rumps.MenuItem("Start Tracking", callback=self.toggle_tracking)
@@ -65,6 +67,26 @@ class ActivityTrackerApp(rumps.App):
             rumps.MenuItem("Quit", callback=self.quit_app),
         ]
         self._update_tracking_menu_item(False)
+
+    def _firewall_status(self) -> dict:
+        if self.daemon and self.daemon.is_running:
+            return self.daemon.firewall.to_dict()
+        return {
+            **self.config.firewall.__dict__,
+            "active": False,
+            "hosts_applied": False,
+        }
+
+    def _on_firewall_saved(self, firewall) -> None:
+        self.config.firewall = firewall
+        if self.daemon and self.daemon.is_running:
+            hosts_active = self.daemon.firewall.apply_runtime_config(firewall)
+            if firewall.block_domains_in_hosts and firewall.enabled and firewall.blocked_domains and not hosts_active:
+                rumps.notification(
+                    "Focus Firewall",
+                    "Rules saved (partial)",
+                    "Rules updated live. Approve admin prompt to apply hosts blocking.",
+                )
 
     def _update_tracking_menu_item(self, tracking: bool) -> None:
         self._tracking_item.title = "Stop Tracking" if tracking else "Start Tracking"
@@ -101,7 +123,21 @@ class ActivityTrackerApp(rumps.App):
         rumps.notification(
             "Activity Tracker",
             "Tracking started",
-            "Recording apps, windows, and screenshots.",
+            "Recording apps, windows, and screenshots."
+            + (" Focus firewall is on." if self.config.firewall.enabled else ""),
+        )
+        if self.config.firewall.enabled and self.config.firewall.block_domains_in_hosts:
+            threading.Timer(3.0, self._check_hosts_firewall).start()
+
+    def _check_hosts_firewall(self) -> None:
+        if not (self.daemon and self.daemon.is_running):
+            return
+        if self.daemon.firewall.to_dict().get("hosts_applied"):
+            return
+        rumps.notification(
+            "Focus Firewall",
+            "Hosts block not active",
+            "Approve the admin prompt when starting tracking, or rely on tab closing.",
         )
 
     def _stop_tracking(self) -> None:

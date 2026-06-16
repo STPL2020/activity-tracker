@@ -5,7 +5,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from activity_tracker.categories import categorize_app
 from activity_tracker.db.storage import ActivitySession, Storage
+from activity_tracker.reports.formatting import format_duration
 
 
 @dataclass
@@ -16,15 +18,7 @@ class AppTimeSummary:
     window_titles: list[str]
 
 
-def _format_duration(seconds: float) -> str:
-    total = int(seconds)
-    hours, remainder = divmod(total, 3600)
-    minutes, secs = divmod(remainder, 60)
-    if hours:
-        return f"{hours}h {minutes}m"
-    if minutes:
-        return f"{minutes}m {secs}s"
-    return f"{secs}s"
+_format_duration = format_duration
 
 
 class DailyReportGenerator:
@@ -40,6 +34,8 @@ class DailyReportGenerator:
             f"# Daily Activity Report — {day.strftime('%A, %B %d, %Y')}",
             "",
             self._summary_section(sessions),
+            "",
+            self._category_section(sessions),
             "",
             self._app_breakdown_section(sessions),
             "",
@@ -77,16 +73,16 @@ class DailyReportGenerator:
     def _app_breakdown_section(self, sessions: list[ActivitySession]) -> str:
         by_app: dict[str, AppTimeSummary] = {}
 
-    for session in sessions:
-        name = session.work_label
-        if name not in by_app:
-            by_app[name] = AppTimeSummary(
-                app_name=name,
-                active_seconds=0.0,
-                idle_seconds=0.0,
-                window_titles=[],
-            )
-        summary = by_app[name]
+        for session in sessions:
+            name = session.work_label
+            if name not in by_app:
+                by_app[name] = AppTimeSummary(
+                    app_name=name,
+                    active_seconds=0.0,
+                    idle_seconds=0.0,
+                    window_titles=[],
+                )
+            summary = by_app[name]
             if session.is_idle:
                 summary.idle_seconds += session.duration_seconds
             else:
@@ -117,6 +113,29 @@ class DailyReportGenerator:
                 f"| {_format_duration(summary.idle_seconds)} | {windows or '—'} |"
             )
 
+        return "\n".join(lines)
+
+    def _category_section(self, sessions: list[ActivitySession]) -> str:
+        totals: dict[str, float] = defaultdict(float)
+        for session in sessions:
+            cat = categorize_app(
+                session.app_name,
+                session.bundle_id,
+                session.window_title,
+                session.is_idle,
+            )
+            totals[cat.name] += session.duration_seconds
+
+        ranked = sorted(totals.items(), key=lambda x: x[1], reverse=True)
+        lines = ["## Time by Category", ""]
+        if not ranked:
+            lines.append("_No activity recorded._")
+            return "\n".join(lines)
+
+        lines.append("| Category | Time |")
+        lines.append("|----------|------|")
+        for name, secs in ranked:
+            lines.append(f"| {name} | {_format_duration(secs)} |")
         return "\n".join(lines)
 
     def _timeline_section(self, sessions: list[ActivitySession]) -> str:

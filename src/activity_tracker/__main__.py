@@ -10,6 +10,7 @@ from activity_tracker.config import load_config
 from activity_tracker.daemon.tracker_daemon import TrackerDaemon
 from activity_tracker.db.storage import Storage
 from activity_tracker.reports.daily_report import DailyReportGenerator
+from activity_tracker.reports.period_report import MonthlyReportGenerator, WeeklyReportGenerator
 from activity_tracker.ui.menu_bar import run_menu_bar_app
 
 
@@ -32,9 +33,17 @@ def cmd_start(args: argparse.Namespace) -> int:
 def cmd_report(args: argparse.Namespace) -> int:
     config = load_config(Path(args.config) if args.config else None)
     storage = Storage(config.db_path)
-    generator = DailyReportGenerator(storage)
+    report_type = getattr(args, "type", "daily") or "daily"
 
     day = datetime.strptime(args.date, "%Y-%m-%d") if args.date else datetime.now()
+
+    if report_type == "weekly":
+        generator = WeeklyReportGenerator(storage)
+    elif report_type == "monthly":
+        generator = MonthlyReportGenerator(storage)
+    else:
+        generator = DailyReportGenerator(storage)
+
     report = generator.generate(day)
 
     if args.output:
@@ -90,8 +99,14 @@ def main(argv: list[str] | None = None) -> int:
     start_p = sub.add_parser("start", help="Run the background activity tracker (CLI)")
     start_p.set_defaults(func=cmd_start)
 
-    report_p = sub.add_parser("report", help="Generate a daily activity report")
-    report_p.add_argument("--date", help="Report date (YYYY-MM-DD), default: today")
+    report_p = sub.add_parser("report", help="Generate an activity report")
+    report_p.add_argument(
+        "--type",
+        choices=["daily", "weekly", "monthly"],
+        default="daily",
+        help="Report type (weekly/monthly are smart aggregated reports)",
+    )
+    report_p.add_argument("--date", help="Reference date (YYYY-MM-DD), default: today")
     report_p.add_argument("-o", "--output", help="Write report to this file path")
     report_p.add_argument("--print", action="store_true", help="Also print report to stdout")
     report_p.set_defaults(func=cmd_report)
